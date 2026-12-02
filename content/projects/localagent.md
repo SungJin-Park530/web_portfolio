@@ -1,8 +1,8 @@
 ---
 title: "로컬 sLLM 기반 작업 보조 AI 에이전트"
-category: ["sLLM", "Local AI Agent", "개인 프로젝트"]
+category: ["React", "FastAPI", "sLLM", "Local AI Agent", "개인 프로젝트"]
 role: ""
-period: "2026.09.02 - 2026.12.31"
+period: "2026.09.02 - 2027.12.31"
 videoUrl: "https://youtu.be/GbuYkXCgUXU"
 demoUrl: ""
 githubUrl: "https://github.com/SungJin-Park530/LocalAgent"
@@ -14,192 +14,201 @@ highlights:
 techStack:
   - "Python"
   - "Ollama"
-  - "Streamlit"
+  - "React"
+  - "FastAPI"
   - "LangGraph"
   - "LangChain"
   - "SQLite"
-tags: ["sLLM", "LangGraph", "Agent"]
+tags: ["React", "FastAPI", "sLLM", "LangGraph", "Agent"]
 ---
 
-## 프로젝트 개요
+# Local Agent: 로컬 LLM 기반 작업 에이전트
 
-Ollama에서 실행하는 로컬 LLM과 LangGraph를 이용해 대화, 파일 작업, 시간·날씨 조회, Chrome 방문 기록 조회를 제공하는 Python 프로젝트입니다. Streamlit 웹 UI와 별도의 터미널 CLI를 포함합니다.
+Ollama 로컬 모델과 LangGraph를 기반으로 일반 대화 비서와 코딩 워크스페이스를 제공하는 로컬 웹 애플리케이션입니다. FastAPI 백엔드와 React(TypeScript) 프론트엔드로 분리된 아키텍처 위에서 동작하며, 일반 대화는 CPU 임베딩 라우터가 의도를 분류하고 코딩 모드는 지정한 프로젝트 폴더 안에서 코드를 탐색·분석·수정합니다.
 
-모델 추론과 파일 처리는 로컬에서 수행하므로 데모 URL은 제공되지 않습니다.
-대신 GitHub에서 소스코드를 확인하실 수 있습니다.
-단, 날씨 도구는 `wttr.in`에 요청하므로 해당 기능 사용 시 네트워크 연결이 필요합니다.
+메인 모델 추론과 파일 처리는 모두 로컬 환경에서 수행됩니다. 시맨틱 라우터는 최초 실행 시 임베딩 모델을 내려받을 수 있으며, 웹·쇼핑 검색과 날씨 조회에는 네트워크 연결이 필요합니다.
+
+> **참고**: 본 프로젝트는 초기 경량 프로토타이핑을 위해 **Streamlit** 단일 구조로 출발했으나, 워크스페이스 분할 뷰·코드 Diff·실시간 스트리밍 제어를 고도화하기 위해 **FastAPI + React/TypeScript** 구조로 전환되었습니다. (기존 Streamlit UI 코드는 `legacy/` 디렉터리에 보존되어 있습니다.)
+
+### 목차
+
+Local Agent
+├── 빠른 사용
+├── 주요 특징
+├── 기술 스택
+├── 시스템 아키텍처
+├── 핵심 디렉터리
+├── 기능 안내
+│   ├── 대화와 도구
+│   ├── 코딩 워크스페이스
+│   └── 대화 컨텍스트 관리
+├── 설치 및 실행
+└── 로컬 데이터와 네트워크
 
 ---
 
-## 📌 주요 특징 (Key Highlights)
+## 빠른 사용
 
-- **로컬 추론**: Ollama 모델 프로필을 선택해 사용하며, 현재 기본 프로필은 Qwen 3.5 계열 9B 모델
-- **도구 실행**: LangGraph에서 방별로 선택된 도구를 실행하며, 파일 검색 결과는 로컬 캐시에 저장
-- **대화 관리**: 채팅방별 SQLite 체크포인트와 컨텍스트 요약 노드 사용
-- **모듈 구성**: 프롬프트와 도구를 분리하고, Streamlit에서 방별로 선택 가능
+백엔드 API 서버와 프론트엔드 개발 서버를 각각 실행한 뒤 브라우저에서 `http://localhost:5173`으로 접속합니다.
+
+```powershell
+# 1. 백엔드 실행 (가상환경 활성화 상태)
+uvicorn backend.main:app --reload --port 8000
+
+# 2. 프론트엔드 실행 (새 터미널)
+cd frontend
+npm run dev
+```
+
+- **일반 채팅 모드 (`Chat`)**
+  1. 좌측 내비게이션 레일에서 **Chat**을 선택하고 아크 리액터 헬스체크로 Ollama 서버 활성 상태를 확인합니다.
+  2. 채팅방을 생성한 뒤 페르소나와 활성화할 도구 그룹(`files`, `browser`, `web`)을 지정합니다.
+  3. 작업을 지시하고 마크다운으로 정리된 결과 보고를 받습니다.
+- **코딩 워크스페이스 (`Code`)**
+  1. 좌측 내비게이션 레일에서 **Code**를 선택합니다.
+  2. 워크스페이스 설정 팝오버(`⚙️`)에서 로컬 프로젝트 폴더, 코더 모델, 워크플로우(`Plan → Act` 또는 `Act`)를 지정합니다.
+  3. **Plan → Act**는 수립된 계획을 검토·승인한 뒤 수정이 실행되며, **Act**는 즉시 탐색과 수정을 수행합니다.
+  4. 중앙 타임라인과 우측 분할 **코드/Diff 뷰어**에서 변경 내역을 검토하고 필요 시 `Undo`로 되돌립니다.
+
+---
+
+## 주요 특징
+
+- **프론트-백 분리 아키텍처**: FastAPI(REST + SSE 스트리밍)와 React + TypeScript(Tailwind CSS)로 UI와 에이전트 코어를 완전히 분리했습니다.
+- **Ollama 헬스체크 & 백그라운드 제어**: 무거운 모델을 로드하기 전 로컬 Ollama 데몬 생존 여부와 VRAM 활성 모델을 확인하며, 오프라인 시 UI에서 즉시 백그라운드 실행을 트리거할 수 있습니다.
+- **CPU 시맨틱 라우팅**: `jinaai/jina-embeddings-v3` 임베딩과 앵커 문장 매칭으로 요청 의도를 분류해 GPU VRAM의 메인 모델을 교체하지 않습니다.
+- **도구 사전 점검 & Smart Pass**: 비활성화된 도구가 필요한 요청은 `preflight_node`가 모델 호출 전에 먼저 안내하며, 작업 단서가 충분하면 되묻지 않고 즉시 도구를 실행합니다.
+- **샌드박스 코딩 에이전트**: 지정된 워크스페이스 경로 바깥 접근을 차단(`Path Jail`)하고, Python 저장 전/후 AST 구문 검증, 빈손 종료(Zero-Write) 방지 가드, 턴 단위 스냅샷 `Undo` 및 라인별 `Diff` 비교를 제공합니다.
+
+---
 
 ## 기술 스택
-UI부터 로컬 모델 실행과 대화 상태 저장까지 Python 생태계의 구성 요소를 사용합니다.
 
 | 구분 | 기술 |
 |---|---|
-| 언어 | Python 3.10+ |
-| 웹 UI | Streamlit |
-| 에이전트 그래프 및 오케스트레이션 | LangGraph |
-| LLM 통합 | LangChain Core, `langchain-ollama` |
-| 로컬 모델 서빙 | Ollama |
-| 대화 상태 저장 | SQLite, LangGraph SQLite Checkpointer |
+| **Backend & API** | Python 3.10+, FastAPI, Uvicorn, Server-Sent Events (SSE) |
+| **Frontend UI** | React, TypeScript, Vite, Tailwind CSS, `react-markdown` |
+| **Agent Orchestration** | LangGraph, LangChain Core, `langchain-ollama`, Ollama |
+| **Semantic Routing** | Sentence Transformers, `jinaai/jina-embeddings-v3` (CPU) |
+| **Data & Persistence** | SQLite (LangGraph Checkpointer), JSON Session Store, HTTPX, Beautiful Soup |
 
-## 모델 특징 비교
-`progress/model_test_results.md`의 기록을 요약했습니다. 모델별 결과는 현재 작성된 테스트 메모 기준이며, 테스트가 진행 중인 모델은 제외했습니다.
-
-| 모델 | 관찰된 특징 |
-|---|---|
-| Qwen 2.5 Coder 14B | 프롬프트 이행이 미흡하고 도구 호출 및 캐릭터 대화에 부적합한 것으로 기록됨 |
-| Qwen 2.5 14B Instruct | 도구 호출은 수행하지만 한국어 대화에서 중국어가 섞이는 경우가 있었고, 결과 보고 지시나 브라우저 기록 조회 지시 이행이 미흡함 |
-| Qwen 3.5 9B | 프롬프트 이행과 도구 호출은 양호하나, 일부 상황에서 추론이 길어지거나 도구 호출 루프가 반복됨 |
-| Gemma 4 12B | 라우터 오분류 상황에서도 파일 도구를 호출한 사례가 있었으나, 브라우저 기록 조회는 도구가 분류된 뒤에도 거부한 사례가 기록됨 |
+*(참고: 초기 프로토타입 UI 프레임워크였던 `streamlit`은 본 코어에서 제거되었으며, 관련 레거시 코드는 `legacy/`에 보관되어 있습니다.)*
 
 ---
 
-## 🛠️ 시스템 아키텍처 및 디렉토리 구조
-
-### 시스템 아키텍처
+## 시스템 아키텍처
 
 ```mermaid
 flowchart TB
-    subgraph UI ["프론트엔드 (Streamlit)"]
-        A[app.py\n채팅 인터페이스]
-        B[room_manager.py\n방/프롬프트/도구 메타 관리]
-    end
+    FE[frontend/<br/>React + TypeScript UI] <-->|REST API & SSE| BE[backend/<br/>FastAPI 서버 & 런타임]
+    BE --> MODE{모드 라우팅}
+    MODE --> ENG[engine.py<br/>일반 대화 LangGraph]
+    MODE --> CENG[coding_engine.py<br/>코딩 모드 LangGraph]
 
-    subgraph Core ["에이전트 코어"]
-        C[engine.py\nLangGraph 라우팅·도구 루프·요약]
-        D[config/settings.py\n모델 프로필 및 요약 임계치]
-        E[prompts/\n방별 프롬프트 및 라우터 지침]
-    end
+    ENG --> ROUTER[router_semantic.py<br/>CPU 임베딩 라우터]
+    ROUTER --> EMBED[jinaai/jina-embeddings-v3]
+    ENG --> PREFLIGHT{도구 활성 여부}
+    PREFLIGHT -->|비활성| NOTICE[preflight_node 안내]
+    PREFLIGHT -->|사용 가능| MAIN[Ollama 메인 모델]
+    MAIN --> TOOLS[방별 도구: files / browser / web / 시간·날씨]
+    ENG --> CHECKPOINT[(data/chat_checkpoints.db)]
 
-    subgraph Local_LLM ["Ollama"]
-        F[(선택된 메인 모델)]
-        L[(qwen2.5:1.5b\n라우터 및 요약)]
-    end
-
-    subgraph Tools ["도구 실행 파이프라인"]
-        G[tools/TOOL_REGISTRY\n방별 도구 선택 및 실행]
-        H[tools/files.py\n파일·폴더 작업]
-        I[chat_utils.py / browser.py\n시간·날씨·방문 기록]
-        J[(cache/search_cache.json\n검색 결과 캐시)]
-    end
-
-    K[(data/chat_checkpoints.db\n방별 그래프 상태)]
-    M[wttr.in\n날씨 API]
-
-    A <--> B
-    A <--> C
-    C <--> D
-    C <--> E
-    C <--> F
-    C <--> L
-    C <--> G
-    G --> H
-    G --> I
-    H <--> J
-    C <--> K
-    I -. 날씨 조회 .-> M
+    CENG --> CREAD[프로젝트 탐색 도구: 트리·레포맵·검색]
+    CENG --> CWRITE[Act 단계 수정 도구 + AST 가드]
+    CWRITE --> SNAP[WorkspaceSnapshotManager<br/>스냅샷 · Diff · Undo]
 ```
 
-Streamlit은 방별 프롬프트와 도구 스키마를 엔진에 전달합니다. 엔진은 먼저 라우터로 시간·날씨·브라우저 요청을 분류한 뒤, 그 외 요청에는 선택된 도구를 제공하고 대화가 길어지면 요약합니다. CLI(`agent.py`)는 별도의 Ollama 도구 루프를 제공합니다.
+---
 
-### 디렉토리 구조
+## 핵심 디렉터리
 
-```
+```text
 LocalAgent/
-├── app.py                     # Streamlit 웹 UI
-├── agent.py                   # Ollama 기반 CLI
-├── engine.py                  # LangGraph 실행, 스트리밍 및 SQLite 체크포인트
-├── room_manager.py            # 방 템플릿과 프롬프트/도구 목록
-├── config/
-│   ├── __init__.py
-│   ├── categories.py          # 파일 카테고리와 제외 폴더
-│   └── settings.py            # 경로, 모델 프로필, 요약 기준
-├── prompts/
-│   ├── system/00_router.md    # 요청 의도 분류 지침
-│   ├── 01_persona.md
-│   ├── 02_chat.md
-│   ├── 03_files.md
-│   └── 04_agent_workflow.md
-├── tools/
-│   ├── __init__.py            # 스키마 및 LangChain 도구 레지스트리
-│   ├── files.py               # 파일·폴더 검색, 읽기/쓰기/이동/삭제
-│   ├── chat_utils.py          # 시간 및 날씨 조회
-│   └── browser.py             # Chrome 방문 기록 조회
-├── cache/                     # 검색 결과 캐시
-├── data/                      # 실행 중 chat_checkpoints.db 생성
-├── search_result/             # 검색 결과 내보내기
-├── progress/                  # 작업 기록, 트러블슈팅, 모델 검증 기록
-├── legacy/                    # 이전 구현 파일
-├── test_graph.py              # 그래프 동작 확인 스크립트
-├── test_ollama.py             # Ollama 모델 확인 스크립트
-└── requirements.txt
+├── backend/                  # FastAPI 라우터, SSE 직렬화 어댑터, 세션 런타임 관리
+├── frontend/                 # React + TypeScript 웹 클라이언트 (Vite + Tailwind)
+├── engine.py                 # 일반 대화 LangGraph 엔진
+├── coding_engine.py          # 코딩 워크스페이스 LangGraph 엔진
+├── router_semantic.py        # CPU 임베딩 기반 의도 분류 라우터
+├── room_manager.py           # 채팅방 영속성 관리
+├── coding_manager.py         # 코딩 프로젝트 및 작업 태스크 영속성 관리
+├── tools/                    # 일반 대화 도구 및 샌드박스 코딩 워크스페이스 도구
+├── prompts/                  # 페르소나·도구·워크플로·코딩 프롬프트 지침
+├── config/                   # 모델 프로필 및 시맨틱 라우터 앵커 설정
+├── utils/                    # Ollama 헬스체크 등 공통 유틸리티
+├── tests/                    # 도메인별 자동화 테스트 (backend / chat / coding)
+├── legacy/                   # 초기 Streamlit UI 보존 디렉터리
+└── requirements.txt          # Python 런타임 및 테스트 의존성 명세
 ```
 
-## ⚙️ 주요 기능
-### 1. 지능형 파일 시스템 제어
-- 폴더/파일 검색, 텍스트 파일 읽기·쓰기·이동, 휴지통 이동 및 검색 결과 내보내기를 제공합니다.
-- 파일 검색은 카테고리와 용량 범위 조건을 지원하며, 재귀 검색은 최대 50,000개 검사 제한을 둡니다.
-- 검색 결과는 `cache/search_cache.json`에 임시 저장하고 내보내기 파일은 `search_result/`에 저장합니다.
+*(세부 유틸리티 파일이나 로컬 전용 런타임 데이터 폴더는 트리를 간결하게 유지하기 위해 생략했습니다.)*
 
-### 2. 모듈형 방(Room) 관리 및 동적 툴 바인딩
-- Streamlit에서 방을 만들고 방별 프롬프트와 도구를 선택할 수 있습니다.
-- 시간, 날씨, Chrome 방문 기록 조회는 라우터 분류를 사용하고, 파일 요청을 포함한 일반 요청은 선택된 도구를 모델에 제공합니다.
+---
 
-### 3. 대화 및 모델 실행
-- Ollama 모델 프로필을 UI에서 선택할 수 있으며, 기본 메인 모델은 Qwen 3.5 계열 9B입니다. 라우터와 요약에는 `qwen2.5:1.5b`를 사용합니다.
-- LangGraph 상태는 방 ID를 기준으로 `data/chat_checkpoints.db`에 저장됩니다.
-- 기본 12,000 토큰 기준을 넘으면 이전 대화를 요약하고 최근 4개 메시지를 유지합니다. UI는 본문과 `<think>` 출력을 스트리밍해 표시합니다.
+## 기능 안내
 
-## 참고 사항
-- 날씨 조회는 `wttr.in` 외부 API에 연결합니다. 나머지 LLM 추론 및 파일 작업은 로컬 환경에서 처리됩니다.
-- `data/`, `cache/`, `search_result/`에는 실행 중 데이터가 생성됩니다. 대화 체크포인트는 `data/chat_checkpoints.db`에 저장됩니다.
+### 1. 대화와 도구
+- **방별 페르소나 및 도구 격리**: 채팅방마다 페르소나와 도구 그룹(`01_files` 로컬 파일 탐색·읽기·쓰기·내보내기, `02_browser` Chrome 방문 기록 조회, `03_web` 다나와 상품 검색 및 DuckDuckGo 폴백, 시간·날씨 조회)을 개별 바인딩합니다.
+- **Smart Pass & 웹 정제**: 경로·키워드 등 단서가 있으면 즉시 도구를 호출하고, 단서가 전혀 없을 때만 역질문합니다. 웹 검색은 `include_keywords` 우선 정렬과 `exclude_keywords` 필터링(모호한 경우 `[문맥확인필요]` 표기) 및 `fetch_page_details` 본문 추출을 지원합니다.
 
-## 🚀 시작하기
-- 요구 사양
-    - Python 3.10+
-    - Ollama 런타임
-    - 필요한 GPU 메모리는 선택 모델, 양자화, 컨텍스트 설정에 따라 달라집니다.
+### 2. 코딩 워크스페이스
+- **프로젝트 & 태스크 영속성**: 로컬 폴더를 연결해 프로젝트별 작업 태스크를 생성·이름 변경·관리할 수 있으며, 대화 기록·미승인 계획·고정 파일·모델 설정은 `data/coding_sessions.json`에 저장됩니다. (연결 해제는 실제 폴더를 삭제하지 않습니다.)
+- **안전한 탐색 및 수정**:
+  - **탐색**: 프로젝트 트리, Python 및 TS/JS 선언 요약(Repo Map), 줄 범위 읽기, 텍스트 검색을 제공하며 표준 의존성·빌드 산출물·바이너리 파일은 자동 제외합니다.
+  - **수정 및 가드**: 지정된 워크스페이스 외부 경로 접근을 차단하고, 고유 블록 치환 또는 파일 생성·덮어쓰기를 수행합니다. `.py` 파일은 저장 전후 AST 구문 검증을 거치며, `Act` 단계에서 실제 파일 쓰기 없이 종료되는 환각을 방지합니다.
+- **고정 파일(Pinned Files) & Diff/Undo**: 태스크별로 핵심 파일을 고정해 매 턴 최신 내용(파일당 최대 200줄 / 20,000자)을 컨텍스트에 주입합니다. 실시간 SSE 단계 타임라인, 실행 중단(`Cancel`), 우측 분할 뷰어의 코드 열람·직접 저장·라인별 `Diff` 비교 및 턴 단위 `Undo`를 지원합니다.
 
-## 설치 및 환경 설정
+### 3. 대화 컨텍스트 관리
+- 대화 메시지와 도구 호출의 문자 길이를 합산해 토큰 수를 추정(`문자 수 / 2.5`)하고, 설정된 임계치를 초과하면 오래된 대화를 현재 선택된 메인 모델로 요약(`prompts/context_summary.md` 기준)하여 최근 4개 메시지와 함께 유지합니다.
+
+---
+
+## 설치 및 실행
+
+### 요구 사항
+- **Python**: 3.10 이상 (권장 3.12)
+- **Node.js**: 20.19 이상 (권장 v24 LTS)
+- **Ollama**: 로컬 설치 및 사용할 LLM 모델 사전 다운로드
+- **네트워크**: 최초 시맨틱 라우터 임베딩 모델 다운로드 및 웹·날씨 도구 사용 시 필요
+
+### 1. 백엔드 환경 설정
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
+Copy-Item config/settings.py.example config/settings.py
 ```
 
-Git Bash 또는 Linux/macOS에서는 가상환경을 다음처럼 활성화합니다.
+- `config/settings.py`에서 `MODEL_PROFILES`와 코더 모델 후보를 로컬 Ollama에 설치된 모델명에 맞게 수정합니다.
+  ```bash
+  ollama pull gemma4:12b
+  ```
+- `prompts/` 하위의 각 `.md.example` 템플릿은 런타임에서 자동 대체되지 않으므로, 사용할 프롬프트 파일을 `.md`로 복사해 작성합니다.
 
-```bash
-source .venv/Scripts/activate  # Windows Git Bash
-# 또는 source .venv/bin/activate
+### 2. 프론트엔드 환경 설정
+```powershell
+cd frontend
+npm install
 ```
 
-## 로컬 LLM 서빙 (Ollama)
-```bash
-ollama pull fredrezones55/Qwen3.5-Uncensored-HauhauCS-Aggressive:9b
-ollama pull qwen2.5:1.5b
+### 3. 애플리케이션 실행
+```powershell
+# 터미널 1: FastAPI 백엔드 (포트 8000)
+uvicorn backend.main:app --reload --port 8000
+
+# 터미널 2: Vite React 프론트엔드 (포트 5173)
+cd frontend
+npm run dev
 ```
+실행 후 브라우저에서 `http://localhost:5173`으로 접속합니다.
 
-설정된 다른 선택 모델은 `config/settings.py`의 `MODEL_PROFILES`에서 확인할 수 있습니다.
+---
 
-## 실행
-```bash
-# Streamlit 웹 UI
-streamlit run app.py
+## 로컬 데이터와 네트워크
 
-# 별도 터미널에서 CLI 에이전트 실행
-python agent.py
+- **영속 데이터 경로**:
+  - 채팅방 설정 및 체크포인트: `data/rooms.json`, `data/chat_checkpoints.db`
+  - 코딩 워크스페이스 및 태스크 세션: `data/coding_sessions.json`
+  - 검색 캐시 및 내보내기 결과: `cache/search_cache.json`, `search_result/`
+- **외부 통신**: 웹·쇼핑 검색은 다나와와 DuckDuckGo를, 날씨 조회는 `wttr.in`을 사용합니다.
+- **공개 저장소 주의사항**: `data/`, `cache/`, `search_result/`, 실제 `.md` 프롬프트 및 `config/settings.py`는 로컬 전용 데이터이므로 공개 저장소에는 예시 템플릿(`.example`)만 포함합니다.
 ```
-
-## 개발 자료
-- `progress/work-log.md`: 작업 기록
-- `progress/troubleshooting.md`: 문제 해결 기록
-- `progress/model_test_results.md`: 모델 테스트 메모

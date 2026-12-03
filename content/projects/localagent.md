@@ -3,7 +3,7 @@ title: "로컬 sLLM 기반 작업 보조 AI 에이전트"
 category: ["React", "FastAPI", "sLLM", "Local AI Agent", "개인 프로젝트"]
 role: ""
 period: "2026.09.02 - 2027.12.31"
-videoUrl: "https://youtu.be/GbuYkXCgUXU"
+videoUrl: "https://youtu.be/kPOyCMXbP9k"
 demoUrl: ""
 githubUrl: "https://github.com/SungJin-Park530/LocalAgent"
 summary: "LangGraph 기반으로 개인 PC에서 구동되는 로컬 sLLM AI 에이전트. 로컬 디렉토리와 히스토리를 직접 제어하며, 보안과 개인화에 중점을 두고 활용하는 에이전트입니다."
